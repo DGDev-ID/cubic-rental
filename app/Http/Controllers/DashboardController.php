@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Console;
+use App\Models\Employee;
 use App\Services\DashboardService;
 use App\Services\RentalService;
 use Inertia\Inertia;
@@ -35,6 +36,7 @@ class DashboardController extends Controller
             'activeRentals'     => $this->rentalService->getActiveRentals(),
             'finishedRentals'   => $this->rentalService->getFinishedUnpaidRentals(),
             'availableConsoles' => Console::where('status', 'available')->orderBy('name')->get(),
+            'employees'         => Employee::where('status', 'active')->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -44,6 +46,7 @@ class DashboardController extends Controller
             'activeRentals'     => $this->rentalService->getActiveRentals(),
             'finishedRentals'   => $this->rentalService->getFinishedUnpaidRentals(),
             'availableConsoles' => Console::where('status', 'available')->orderBy('name')->get(),
+            'employees'         => Employee::where('status', 'active')->orderBy('name')->get(['id', 'name']),
         ]);
     }
 }

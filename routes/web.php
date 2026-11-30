@@ -55,6 +55,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/rentals/{rental}/finish', [RentalController::class, 'finish'])->name('rentals.finish');
     Route::post('/rentals/{rental}/switch-console', [RentalController::class, 'switchConsole'])->name('rentals.switch-console');
     Route::patch('/rentals/{rental}/notes', [RentalController::class, 'updateNotes'])->name('rentals.update-notes');
+    Route::patch('/rentals/{rental}/operator', [RentalController::class, 'updateOperator'])->name('rentals.update-operator');
     Route::post('/rentals/{rental}/resume-time', [RentalController::class, 'resumeWithTime'])->name('rentals.resume-time');
     Route::get('/rentals/{rental}/payment', [RentalController::class, 'payment'])->name('rentals.payment');
     Route::post('/rentals/{rental}/pay', [RentalController::class, 'pay'])->name('rentals.pay');

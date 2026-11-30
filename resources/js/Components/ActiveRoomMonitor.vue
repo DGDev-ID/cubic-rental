@@ -5,7 +5,7 @@ import axios from 'axios'
 import GamingModal from './GamingModal.vue'
 import {
   CreditCard, ArrowLeftRight, StickyNote, PlusCircle,
-  CheckCircle2, Clock
+  CheckCircle2, Clock, UserCog
 } from 'lucide-vue-next'
 
 interface ActiveRental {
@@ -46,11 +46,13 @@ const props = defineProps<{
   initialRentals?: ActiveRental[]
   finishedRentals?: FinishedRental[]
   initialAvailableConsoles?: any[]
+  employees?: { id: number; name: string }[]
 }>()
 
 const rentals = ref<ActiveRental[]>(props.initialRentals ?? [])
 const finishedList = ref<FinishedRental[]>(props.finishedRentals ?? [])
 const availableConsoles = ref<any[]>(props.initialAvailableConsoles ?? [])
+const employeesList = ref<{ id: number; name: string }[]>(props.employees ?? [])
 
 const now = ref(new Date())
 let clockInterval: ReturnType<typeof setInterval>
@@ -117,6 +119,7 @@ async function fetchActive() {
     rentals.value = data.activeRentals
     finishedList.value = data.finishedRentals
     availableConsoles.value = data.availableConsoles
+    if (data.employees) employeesList.value = data.employees
   } catch {
     try {
       const { data } = await axios.get(route('dashboard.active-rentals'))
@@ -184,6 +187,29 @@ function submitNotes() {
   notesForm.patch(route('rentals.update-notes', showNotesModal.value.id), {
     onSuccess: () => {
       showNotesModal.value = null
+      fetchActive()
+    }
+  })
+}
+
+// Actions: Ganti Operator
+const showOperatorModal = ref<ActiveRental | null>(null)
+const operatorForm = useForm({
+  employee_id: null as number | null,
+})
+
+function openOperator(rental: ActiveRental) {
+  showOperatorModal.value = rental
+  operatorForm.clearErrors()
+  operatorForm.employee_id = rental.employee?.id ?? null
+}
+
+function submitOperator() {
+  if (!showOperatorModal.value || !operatorForm.employee_id) return
+  operatorForm.patch(route('rentals.update-operator', showOperatorModal.value.id), {
+    preserveScroll: true,
+    onSuccess: () => {
+      showOperatorModal.value = null
       fetchActive()
     }
   })
@@ -389,7 +415,17 @@ function submitResume() {
               </div>
               <div class="text-right">
                 <p style="color:#94a3b8;">Operator</p>
-                <p class="font-medium text-white">{{ rental.employee.name }}</p>
+                <div class="flex items-center justify-end gap-1.5 mt-0.5">
+                  <p class="font-medium text-white">{{ rental.employee.name }}</p>
+                  <button
+                    type="button"
+                    @click.stop="openOperator(rental)"
+                    title="Ganti Operator"
+                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium transition-colors hover:opacity-85"
+                    style="background:rgba(139,92,246,.2); color:#c4b5fd; border:1px solid rgba(139,92,246,.35);">
+                    <UserCog :size="11" /> Ganti
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -695,6 +731,41 @@ function submitResume() {
             class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white disabled:opacity-50 flex items-center gap-1.5"
             style="background:linear-gradient(135deg,#8b5cf6,#3b82f6);">
             <PlusCircle :size="15" /> Aktifkan & Tambah Waktu
+          </button>
+        </div>
+      </form>
+    </GamingModal>
+
+    <!-- ===== MODAL GANTI OPERATOR ===== -->
+    <GamingModal :show="showOperatorModal !== null" title="Ganti Operator" @close="showOperatorModal = null">
+      <form v-if="showOperatorModal" @submit.prevent="submitOperator" class="space-y-4">
+        <div class="p-3 rounded-xl text-xs space-y-1" style="background:#12121a; border:1px solid #2a2a3a;">
+          <p class="font-bold text-white text-sm">{{ showOperatorModal.console.name }} — {{ showOperatorModal.customer_name || 'Customer' }}</p>
+          <p style="color:#94a3b8;">Operator saat ini: <strong class="text-white">{{ showOperatorModal.employee?.name ?? '-' }}</strong></p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium mb-1.5" style="color:#94a3b8;">Pilih Operator Baru *</label>
+          <select
+            v-model.number="operatorForm.employee_id"
+            required
+            class="w-full px-3 py-2.5 rounded-xl text-sm text-white outline-none"
+            style="background:#12121a; border:1px solid #2a2a3a;">
+            <option :value="null">-- Pilih Operator --</option>
+            <option v-for="e in employeesList" :key="e.id" :value="e.id">{{ e.name }}</option>
+          </select>
+          <p v-if="operatorForm.errors.employee_id" class="text-red-400 text-xs mt-1">{{ operatorForm.errors.employee_id }}</p>
+        </div>
+
+        <div class="flex gap-3 justify-end pt-1">
+          <button type="button" @click="showOperatorModal = null"
+            class="px-4 py-2.5 rounded-xl text-sm" style="background:#2a2a3a; color:#e2e8f0;">
+            Batal
+          </button>
+          <button type="submit" :disabled="operatorForm.processing || !operatorForm.employee_id"
+            class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white disabled:opacity-50 flex items-center gap-1.5"
+            style="background:linear-gradient(135deg,#8b5cf6,#3b82f6);">
+            <UserCog :size="15" /> Simpan Operator
           </button>
         </div>
       </form>

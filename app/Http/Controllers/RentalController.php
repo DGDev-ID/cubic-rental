@@ -235,6 +235,17 @@ class RentalController extends Controller
         return back()->with('success', 'Metode pembayaran berhasil diubah ke ' . strtoupper($request->method) . '.');
     }
 
+    public function updateOperator(Request $request, Rental $rental): RedirectResponse
+    {
+        $data = $request->validate([
+            'employee_id' => 'required|exists:employees,id',
+        ]);
+
+        $rental->update(['employee_id' => $data['employee_id']]);
+
+        return back()->with('success', 'Operator berhasil diganti.');
+    }
+
     public function receipt(Rental $rental): Response
     {
         $rental->load(['console', 'employee', 'cashier', 'fnbItems.fnbItem', 'extensions', 'payments']);
