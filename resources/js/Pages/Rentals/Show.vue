@@ -5,7 +5,7 @@ import AppLayout from '@/Layouts/AppLayout.vue'
 import GamingModal from '@/Components/GamingModal.vue'
 import {
   Clock, UtensilsCrossed, CheckCircle, Plus, Trash2, Wallet,
-  ArrowLeftRight, StickyNote, ArrowLeft, Receipt, Pencil
+  ArrowLeftRight, StickyNote, ArrowLeft, Receipt, Pencil, UserCog
 } from 'lucide-vue-next'
 
 interface FnbAddon { id: number; name: string; price: number }
@@ -34,6 +34,7 @@ const props = defineProps<{
   fnb_items: FnbItem[]
   fnb_addons: FnbAddon[]
   available_consoles?: ConsoleItem[]
+  employees?: { id: number; name: string }[]
 }>()
 
 const now = ref(new Date())
@@ -289,6 +290,24 @@ function submitNotes() {
     onSuccess: () => { showNotesModal.value = false },
   })
 }
+
+// Ganti Operator
+const showOperatorModal = ref(false)
+const operatorForm = useForm({
+  employee_id: props.rental.employee?.id ?? null as number | null,
+})
+function openOperatorModal() {
+  operatorForm.clearErrors()
+  operatorForm.employee_id = props.rental.employee?.id ?? null
+  showOperatorModal.value = true
+}
+function submitOperator() {
+  if (!operatorForm.employee_id) return
+  operatorForm.patch(route('rentals.update-operator', props.rental.id), {
+    preserveScroll: true,
+    onSuccess: () => { showOperatorModal.value = false },
+  })
+}
 </script>
 
 <template>
@@ -343,6 +362,12 @@ function submitNotes() {
           </a>
         </template>
         <template v-else>
+          <button @click="openOperatorModal"
+            class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-white transition-all flex items-center gap-1.5"
+            style="background:rgba(139,92,246,.2); border:1px solid rgba(139,92,246,.4);"
+            title="Ganti Operator">
+            <UserCog :size="14" /> Ganti Operator
+          </button>
           <button @click="showSwitchModal = true"
             class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-white transition-all flex items-center gap-1.5"
             style="background:rgba(168,85,247,.2); border:1px solid rgba(168,85,247,.4);"
@@ -823,6 +848,41 @@ function submitNotes() {
             style="background:linear-gradient(135deg,#ef4444,#dc2626);">Ya, Selesaikan</button>
         </div>
       </div>
+    </GamingModal>
+
+    <!-- Ganti Operator Modal -->
+    <GamingModal :show="showOperatorModal" title="Ganti Operator" @close="showOperatorModal = false">
+      <form @submit.prevent="submitOperator" class="space-y-4">
+        <div class="p-3 rounded-xl text-xs space-y-1" style="background:#12121a; border:1px solid #2a2a3a;">
+          <p class="font-bold text-white text-sm">{{ rental.console.name }} — {{ rental.customer_name || 'Customer' }}</p>
+          <p style="color:#94a3b8;">Operator saat ini: <strong class="text-white">{{ rental.employee?.name ?? '-' }}</strong></p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium mb-1.5" style="color:#94a3b8;">Pilih Operator Baru *</label>
+          <select
+            v-model.number="operatorForm.employee_id"
+            required
+            class="w-full px-3 py-2.5 rounded-xl text-sm text-white outline-none"
+            style="background:#12121a; border:1px solid #2a2a3a;">
+            <option :value="null">-- Pilih Operator --</option>
+            <option v-for="e in (employees ?? [])" :key="e.id" :value="e.id">{{ e.name }}</option>
+          </select>
+          <p v-if="operatorForm.errors.employee_id" class="text-red-400 text-xs mt-1">{{ operatorForm.errors.employee_id }}</p>
+        </div>
+
+        <div class="flex gap-3 justify-end pt-1">
+          <button type="button" @click="showOperatorModal = false"
+            class="px-4 py-2.5 rounded-xl text-sm" style="background:#12121a; border:1px solid #2a2a3a; color:#94a3b8;">
+            Batal
+          </button>
+          <button type="submit" :disabled="operatorForm.processing || !operatorForm.employee_id"
+            class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white disabled:opacity-50 flex items-center gap-1.5"
+            style="background:linear-gradient(135deg,#8b5cf6,#3b82f6);">
+            <UserCog :size="15" /> Simpan Operator
+          </button>
+        </div>
+      </form>
     </GamingModal>
   </AppLayout>
 </template>

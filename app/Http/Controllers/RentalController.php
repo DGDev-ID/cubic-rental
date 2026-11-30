@@ -91,6 +91,7 @@ class RentalController extends Controller
             'fnb_items'          => FnbItem::orderBy('category')->orderBy('name')->get(),
             'fnb_addons'         => FnbAddon::orderBy('name')->get(),
             'available_consoles' => Console::where('status', 'available')->orderBy('name')->get(),
+            'employees'          => Employee::where('status', 'active')->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

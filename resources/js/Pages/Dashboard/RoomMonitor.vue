@@ -6,7 +6,6 @@ defineProps<{
   activeRentals: any[]
   finishedRentals: any[]
   availableConsoles?: any[]
-  employees?: { id: number; name: string }[]
 }>()
 </script>
 
@@ -28,7 +27,6 @@ defineProps<{
       :initial-rentals="activeRentals"
       :finished-rentals="finishedRentals"
       :initial-available-consoles="availableConsoles"
-      :employees="employees"
     />
   </AppLayout>
 </template>
