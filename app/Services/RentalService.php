@@ -125,7 +125,20 @@ class RentalService
     public function resumeWithTime(Rental $rental, array $data): RentalExtension
     {
         $addedMinutes = (int) $data['added_minutes'];
-        $additionalPrice = (float) (round((($rental->console->price_per_hour / 60) * $addedMinutes) / 1000) * 1000);
+
+        if ($rental->member_id) {
+            $member = Member::findOrFail($rental->member_id);
+            if ($addedMinutes > $member->remaining_minutes) {
+                throw new \InvalidArgumentException(
+                    "Sisa kuota member hanya {$member->sisa_jam}. Wajib top-up deposit terlebih dahulu."
+                );
+            }
+            $additionalPrice = 0;
+            $deducted = $member->deductMinutes($addedMinutes);
+            $rental->member_deducted_minutes = (int) ($rental->member_deducted_minutes ?? 0) + $deducted;
+        } else {
+            $additionalPrice = (float) (round((($rental->console->price_per_hour / 60) * $addedMinutes) / 1000) * 1000);
+        }
 
         $extension = RentalExtension::create([
             'rental_id'        => $rental->id,
@@ -167,11 +180,47 @@ class RentalService
         $rate = $rental->console ? (float) $rental->console->price_per_hour : 0;
         $calculatedPrice = (float) (round((($rate / 60) * $addedMinutes) / 1000) * 1000);
 
-        // Jika additional_price dikirim > 0 gunakan nilai tersebut, jika tidak / 0 hitung otomatis dari tarif console
-        if (isset($data['additional_price']) && is_numeric($data['additional_price']) && (float) $data['additional_price'] > 0) {
-            $additionalPrice = (float) $data['additional_price'];
-        } elseif ($rental->member_id) {
+        if ($rental->scheduled_end_at) {
+            $currentEnd = Carbon::parse($rental->scheduled_end_at);
+            // If already expired, start from now
+            $baseTime = $currentEnd->isPast() ? Carbon::now() : $currentEnd;
+            $newScheduledEnd = $baseTime->copy()->addMinutes($addedMinutes);
+        } else {
+            $newScheduledEnd = Carbon::now()->addMinutes($addedMinutes);
+        }
+
+        if ($rental->member_id) {
+            $member = Member::findOrFail($rental->member_id);
+
+            if ($rental->member_deducted_minutes !== null) {
+                // Sesi lanjutan (setelah resumeWithTime): langsung potong menit tambahan saja
+                if ($addedMinutes > $member->remaining_minutes) {
+                    throw new \InvalidArgumentException(
+                        "Sisa kuota member hanya {$member->sisa_jam}. Wajib top-up deposit terlebih dahulu."
+                    );
+                }
+                $deducted = $member->deductMinutes($addedMinutes);
+                $rental->member_deducted_minutes = (int) $rental->member_deducted_minutes + $deducted;
+            } else {
+                $totalMinutesAfterAdd = $rental->started_at
+                    ? (int) $rental->started_at->diffInMinutes($newScheduledEnd)
+                    : $addedMinutes;
+
+                if ($totalMinutesAfterAdd > $member->remaining_minutes) {
+                    $currentScheduledMinutes = ($rental->started_at && $rental->scheduled_end_at)
+                        ? (int) $rental->started_at->diffInMinutes($rental->scheduled_end_at)
+                        : 0;
+                    $maxAddable = max(0, $member->remaining_minutes - $currentScheduledMinutes);
+                    throw new \InvalidArgumentException(
+                        "Sisa kuota member hanya {$member->sisa_jam} (maksimal tambah {$maxAddable} menit). Wajib top-up deposit terlebih dahulu."
+                    );
+                }
+            }
+
+            // Member tidak dikenakan biaya tambahan; durasi tambahan memotong sisa kuota member saat selesai
             $additionalPrice = 0;
+        } elseif (isset($data['additional_price']) && is_numeric($data['additional_price']) && (float) $data['additional_price'] > 0) {
+            $additionalPrice = (float) $data['additional_price'];
         } else {
             $additionalPrice = $calculatedPrice;
         }
@@ -184,10 +233,7 @@ class RentalService
         ]);
 
         if ($rental->scheduled_end_at) {
-            $currentEnd = Carbon::parse($rental->scheduled_end_at);
-            // If already expired, start from now
-            $baseTime = $currentEnd->isPast() ? Carbon::now() : $currentEnd;
-            $rental->scheduled_end_at = $baseTime->addMinutes($addedMinutes);
+            $rental->scheduled_end_at = $newScheduledEnd;
         }
 
         $rental->extra_amount = (float) $rental->extensions()->sum('additional_price');
@@ -273,15 +319,17 @@ class RentalService
 
         // === MEMBER LOGIC ===
         if ($rental->member_id) {
-            $member = Member::find($rental->member_id);
-            if ($member) {
-                // Potong kuota sesuai durasi yang dijadwalkan
-                $scheduledMinutes = $rental->scheduled_end_at
-                    ? $rental->started_at->diffInMinutes($rental->scheduled_end_at)
-                    : $rental->started_at->diffInMinutes($endTime);
+            // Hanya potong kuota jika belum pernah dipotong sebelumnya (hindari double-deduct setelah resumeWithTime)
+            if ($rental->member_deducted_minutes === null) {
+                $member = Member::find($rental->member_id);
+                if ($member) {
+                    $scheduledMinutes = $rental->scheduled_end_at
+                        ? $rental->started_at->diffInMinutes($rental->scheduled_end_at)
+                        : $rental->started_at->diffInMinutes($endTime);
 
-                $deducted = $member->deductMinutes((int)$scheduledMinutes);
-                $rental->member_deducted_minutes = $deducted;
+                    $deducted = $member->deductMinutes((int)$scheduledMinutes);
+                    $rental->member_deducted_minutes = $deducted;
+                }
             }
             // Rental amount untuk member SELALU Rp 0 (overtime tidak dikenakan biaya)
             $rentalAmount = 0;

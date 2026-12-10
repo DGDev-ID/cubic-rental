@@ -58,7 +58,7 @@ class RentalController extends Controller
 
     public function show(Rental $rental): Response
     {
-        $rental->load(['console', 'employee', 'cashier', 'fnbItems.fnbItem', 'extensions', 'payments']);
+        $rental->load(['console', 'employee', 'cashier', 'fnbItems.fnbItem', 'extensions', 'payments', 'member']);
 
         $now = \Carbon\Carbon::now();
         $durationMinutes = $rental->started_at->diffInMinutes($now);
@@ -97,7 +97,14 @@ class RentalController extends Controller
 
     public function addTime(AddTimeRequest $request, Rental $rental): RedirectResponse
     {
-        $this->rentalService->addTime($rental, $request->validated());
+        try {
+            $this->rentalService->addTime($rental, $request->validated());
+        } catch (\InvalidArgumentException $e) {
+            return back()
+                ->withErrors(['added_minutes' => $e->getMessage()])
+                ->with('error', $e->getMessage());
+        }
+
         return back()->with('success', 'Waktu berhasil ditambahkan.');
     }
 
@@ -179,7 +186,14 @@ class RentalController extends Controller
             'notes'         => 'nullable|string|max:255',
         ]);
 
-        $this->rentalService->resumeWithTime($rental, $request->only(['added_minutes', 'notes']));
+        try {
+            $this->rentalService->resumeWithTime($rental, $request->only(['added_minutes', 'notes']));
+        } catch (\InvalidArgumentException $e) {
+            return back()
+                ->withErrors(['added_minutes' => $e->getMessage()])
+                ->with('error', $e->getMessage());
+        }
+
         return back()->with('success', 'Waktu bermain berhasil ditambahkan. Console aktif kembali!');
     }
 

@@ -33,6 +33,7 @@ interface FinishedRental {
   id: number
   transaction_code: string
   customer_name: string
+  member_id?: number | null
   ended_at: string
   total_amount: number
   paid_amount: number
@@ -675,8 +676,10 @@ function submitResume() {
 
         <div class="p-3 rounded-xl bg-purple-500/10 border border-purple-500/25 flex items-center justify-between text-xs">
           <span class="text-purple-300">Estimasi Tambahan Biaya:</span>
-          <span class="font-bold text-purple-200 text-sm">{{ formatCurrency(resumeEstimatedPrice) }}</span>
+          <span v-if="showResumeModal.member_id" class="font-bold text-emerald-400 text-sm">Rp 0 (Potong Kuota Member)</span>
+          <span v-else class="font-bold text-purple-200 text-sm">{{ formatCurrency(resumeEstimatedPrice) }}</span>
         </div>
+        <p v-if="resumeForm.errors.added_minutes" class="text-red-400 text-xs">{{ resumeForm.errors.added_minutes }}</p>
 
         <div>
           <label class="block text-xs font-medium mb-1 text-slate-400">Catatan Tambahan (opsional)</label>

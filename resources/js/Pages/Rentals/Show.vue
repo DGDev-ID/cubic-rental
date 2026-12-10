@@ -26,6 +26,8 @@ const props = defineProps<{
     rental_amount: number; fnb_amount: number; extra_amount: number; total_amount: number;
     paid_amount: number;
     notes: string | null; duration_minutes: number; remaining_minutes: number; is_overtime: boolean;
+    member_id?: number | null
+    member?: { id: number; member_number: string; name: string; remaining_minutes: number } | null
     console: { id: number; name: string; type: string; price_per_hour: number }
     employee: { id: number; name: string }
     extensions: Extension[]
@@ -113,27 +115,66 @@ function formatTime(d: string) {
 const showAddTime = ref(false)
 const addTimeForm = useForm({ added_minutes: 60, additional_price: 0, notes: '' })
 
+const isMemberRental = computed(() => Boolean(props.rental.member_id || props.rental.rental_type === 'member'))
+const memberRemainingMinutes = computed(() => Number(props.rental.member?.remaining_minutes ?? 0))
+const currentScheduledMinutes = computed(() => {
+  if (!props.rental.started_at || !props.rental.scheduled_end_at) return 0
+  return Math.max(0, Math.round((new Date(props.rental.scheduled_end_at).getTime() - new Date(props.rental.started_at).getTime()) / 60000))
+})
+const memberMaxAddableMinutes = computed(() => {
+  if (!isMemberRental.value) return null
+  return Math.max(0, memberRemainingMinutes.value - currentScheduledMinutes.value)
+})
+const memberAddTimeExceeded = computed(() => {
+  if (!isMemberRental.value) return false
+  return (Number(addTimeForm.added_minutes) || 0) > (memberMaxAddableMinutes.value ?? 0)
+})
+
+function formatMinutesText(m: number) {
+  const h = Math.floor(m / 60)
+  const min = m % 60
+  if (h === 0) return `${min} menit`
+  if (min === 0) return `${h} jam`
+  return `${h} jam ${min} menit`
+}
+
 function openAddTimeModal() {
-  const rate = Number(props.rental.console?.price_per_hour || 0)
-  addTimeForm.added_minutes = 60
-  addTimeForm.additional_price = Math.round(((rate / 60) * 60) / 1000) * 1000
+  addTimeForm.clearErrors()
+  addTimeForm.added_minutes = isMemberRental.value
+    ? Math.min(60, Math.max(0, memberMaxAddableMinutes.value ?? 0))
+    : 60
+  if (isMemberRental.value) {
+    addTimeForm.additional_price = 0
+  } else {
+    const rate = Number(props.rental.console?.price_per_hour || 0)
+    addTimeForm.additional_price = Math.round(((rate / 60) * 60) / 1000) * 1000
+  }
   addTimeForm.notes = ''
   showAddTime.value = true
 }
 
 function setAddTimeMinutes(d: number) {
   addTimeForm.added_minutes = d
+  if (isMemberRental.value) {
+    addTimeForm.additional_price = 0
+    return
+  }
   const rate = Number(props.rental.console?.price_per_hour || 0)
   addTimeForm.additional_price = Math.round(((rate / 60) * d) / 1000) * 1000
 }
 
 function onAddTimeMinutesInput() {
+  if (isMemberRental.value) {
+    addTimeForm.additional_price = 0
+    return
+  }
   const rate = Number(props.rental.console?.price_per_hour || 0)
   const d = Number(addTimeForm.added_minutes) || 0
   addTimeForm.additional_price = Math.round(((rate / 60) * d) / 1000) * 1000
 }
 
 function submitAddTime() {
+  if (memberAddTimeExceeded.value) return
   addTimeForm.post(route('rentals.add-time', props.rental.id), {
     onSuccess: () => { showAddTime.value = false; addTimeForm.reset() },
   })
@@ -622,12 +663,32 @@ function submitOperator() {
     <!-- Add Time Modal -->
     <GamingModal :show="showAddTime" title="Tambah Waktu" @close="showAddTime = false">
       <form @submit.prevent="submitAddTime" class="space-y-4">
+        <!-- Info Kuota Member -->
+        <div v-if="isMemberRental" class="p-3 rounded-xl text-xs space-y-1"
+          style="background:rgba(16,185,129,.1); border:1px solid rgba(16,185,129,.35);">
+          <div class="flex justify-between">
+            <span class="text-slate-300">Sisa Kuota Member ({{ rental.member?.member_number ?? 'Member' }})</span>
+            <span class="font-bold text-emerald-400">{{ formatMinutesText(memberRemainingMinutes) }}</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-300">Durasi Sesi Saat Ini</span>
+            <span class="font-semibold text-white">{{ formatMinutesText(currentScheduledMinutes) }}</span>
+          </div>
+          <div class="flex justify-between pt-1 border-t border-emerald-500/20">
+            <span class="text-emerald-200 font-medium">Maksimal Bisa Ditambah</span>
+            <span class="font-bold" :class="(memberMaxAddableMinutes ?? 0) > 0 ? 'text-emerald-300' : 'text-red-400'">
+              {{ formatMinutesText(memberMaxAddableMinutes ?? 0) }}
+            </span>
+          </div>
+        </div>
+
         <div>
           <label class="block text-xs font-medium mb-1.5" style="color:#94a3b8;">Durasi Tambahan (menit)</label>
           <div class="grid grid-cols-4 gap-2 mb-2">
             <button v-for="d in [30,60,90,120]" :key="d" type="button"
               @click="setAddTimeMinutes(d)"
-              class="py-2 rounded-xl text-xs font-medium transition-all"
+              :disabled="isMemberRental && d > (memberMaxAddableMinutes ?? 0)"
+              class="py-2 rounded-xl text-xs font-medium transition-all disabled:opacity-35 disabled:cursor-not-allowed"
               :style="addTimeForm.added_minutes === d
                 ? 'background:rgba(139,92,246,.4); border:1px solid #8b5cf6; color:white;'
                 : 'background:#12121a; border:1px solid #2a2a3a; color:#94a3b8;'">
@@ -637,10 +698,21 @@ function submitOperator() {
           <input v-model.number="addTimeForm.added_minutes"
             @input="onAddTimeMinutesInput"
             type="number" min="15"
+            :max="isMemberRental ? (memberMaxAddableMinutes ?? 0) : undefined"
             class="w-full px-3 py-2 rounded-xl text-white outline-none text-sm"
             style="background:#12121a; border:1px solid #2a2a3a;" />
+          <p v-if="memberAddTimeExceeded" class="text-red-400 text-xs mt-1.5">
+            Melebihi sisa kuota member! Maksimal tambah {{ memberMaxAddableMinutes }} menit. Wajib top-up deposit member terlebih dahulu.
+          </p>
+          <p v-if="addTimeForm.errors.added_minutes" class="text-red-400 text-xs mt-1">{{ addTimeForm.errors.added_minutes }}</p>
         </div>
-        <div>
+
+        <div v-if="isMemberRental" class="p-3 rounded-xl flex items-center justify-between text-xs"
+          style="background:#12121a; border:1px solid #2a2a3a;">
+          <span class="text-slate-300">Biaya Tambahan</span>
+          <span class="font-bold text-emerald-400">Rp 0 (Potong Kuota Member)</span>
+        </div>
+        <div v-else>
           <div class="flex items-center justify-between mb-1.5">
             <label class="block text-xs font-medium" style="color:#94a3b8;">Biaya Tambahan (Rp)</label>
             <span class="text-[11px] text-purple-400 font-semibold">
@@ -663,7 +735,8 @@ function submitOperator() {
         <div class="flex gap-3 pt-2">
           <button type="button" @click="showAddTime = false"
             class="flex-1 py-2.5 rounded-xl text-sm" style="background:#12121a; border:1px solid #2a2a3a; color:#94a3b8;">Batal</button>
-          <button type="submit" :disabled="addTimeForm.processing"
+          <button type="submit"
+            :disabled="addTimeForm.processing || memberAddTimeExceeded || (isMemberRental && ((memberMaxAddableMinutes ?? 0) <= 0 || addTimeForm.added_minutes < 15))"
             class="flex-1 py-2.5 rounded-xl text-sm font-medium text-white disabled:opacity-60"
             style="background:linear-gradient(135deg,#3b82f6,#8b5cf6);">Tambah Waktu</button>
         </div>
