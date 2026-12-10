@@ -533,7 +533,9 @@ function submitOperator() {
             <div v-for="ext in rental.extensions" :key="ext.id"
               class="flex items-center justify-between p-3 rounded-xl" style="background:#12121a;">
               <p class="text-sm text-white">+{{ ext.added_minutes }} menit</p>
-              <p class="text-sm font-bold" style="color:#60a5fa;">{{ formatCurrency(ext.additional_price) }}</p>
+              <p class="text-sm font-bold" :style="isMemberRental ? 'color:#34d399;' : 'color:#60a5fa;'">
+                {{ isMemberRental ? 'Rp 0 (Potong Kuota)' : formatCurrency(ext.additional_price) }}
+              </p>
             </div>
           </div>
         </div>

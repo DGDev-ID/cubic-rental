@@ -246,7 +246,10 @@ class RentalService
     public function syncFnbAndTotals(Rental $rental): void
     {
         $rental->fnb_amount = (float) $rental->fnbItems()->sum('subtotal');
-        $rental->extra_amount = (float) $rental->extensions()->sum('additional_price');
+        $rental->extra_amount = $rental->member_id ? 0 : (float) $rental->extensions()->sum('additional_price');
+        if ($rental->member_id) {
+            $rental->rental_amount = 0;
+        }
         $rental->total_amount = (float) $rental->rental_amount + (float) $rental->fnb_amount + (float) $rental->extra_amount;
 
         if ($rental->ended_at) {
@@ -331,11 +334,11 @@ class RentalService
                     $rental->member_deducted_minutes = $deducted;
                 }
             }
-            // Rental amount untuk member SELALU Rp 0 (overtime tidak dikenakan biaya)
+            // Rental amount & extra amount untuk member SELALU Rp 0 (overtime tidak dikenakan biaya)
             $rentalAmount = 0;
             $rental->rental_amount = 0;
-            $rental->extra_amount  = (float) $rental->extensions()->sum('additional_price');
-            $rental->total_amount  = (float) $rental->fnb_amount + (float) $rental->extra_amount;
+            $rental->extra_amount  = 0;
+            $rental->total_amount  = (float) $rental->fnb_amount;
         } else {
             // Normal (non-member) rental
             if ($rental->rental_type === 'duration') {

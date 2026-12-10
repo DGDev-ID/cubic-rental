@@ -65,23 +65,28 @@ class RentalController extends Controller
 
         if ($rental->member_id) {
             $displayRentalAmount = 0;
+            $displayExtraAmount  = 0;
         } elseif ($rental->rental_amount > 0) {
             $displayRentalAmount = (float) $rental->rental_amount;
+            $displayExtraAmount  = (float) $rental->extra_amount;
         } elseif ($rental->scheduled_end_at) {
             $totalExtensionMinutes = (int) $rental->extensions->sum('added_minutes');
             $scheduledMinutes = $rental->started_at->diffInMinutes($rental->scheduled_end_at);
             $baseMinutes = max(0, $scheduledMinutes - $totalExtensionMinutes);
             $displayRentalAmount = round((($rental->console->price_per_hour / 60) * $baseMinutes) / 1000) * 1000;
+            $displayExtraAmount  = (float) $rental->extra_amount;
         } else {
             $billedMinutes = (int)(ceil(max($durationMinutes, 60) / 10) * 10);
             $displayRentalAmount = round((($rental->console->price_per_hour / 60) * $billedMinutes) / 1000) * 1000;
+            $displayExtraAmount  = (float) $rental->extra_amount;
         }
 
-        $displayTotalAmount = $displayRentalAmount + (float) $rental->fnb_amount + (float) $rental->extra_amount;
+        $displayTotalAmount = $displayRentalAmount + (float) $rental->fnb_amount + $displayExtraAmount;
         $paidAmount = (float) $rental->payments->sum('amount');
 
         $rentalData = array_merge($rental->toArray(), [
             'rental_amount' => $displayRentalAmount,
+            'extra_amount'  => $displayExtraAmount,
             'total_amount'  => $displayTotalAmount,
             'paid_amount'   => $paidAmount,
         ]);
