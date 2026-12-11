@@ -61,11 +61,14 @@ const filteredItems = computed(() => {
 
 const cartCount = computed(() => cartItems.value.reduce((s, c) => s + c.qty, 0))
 
+function cartItemSubtotal(c: { item: FnbItem; qty: number; selectedAddons: FnbAddon[] }): number {
+  const itemPrice = Number(c.item.price) || 0
+  const addonsPrice = c.selectedAddons.reduce((a, ad) => a + (Number(ad.price) || 0), 0)
+  return (itemPrice + addonsPrice) * (Number(c.qty) || 0)
+}
+
 const cartTotal = computed(() => {
-  return cartItems.value.reduce((s, c) => {
-    const addonsPrice = c.selectedAddons.reduce((a, ad) => a + ad.price, 0)
-    return s + (c.item.price + addonsPrice) * c.qty
-  }, 0)
+  return cartItems.value.reduce((s, c) => s + cartItemSubtotal(c), 0)
 })
 
 function addToCart(item: FnbItem) {
@@ -105,7 +108,7 @@ function submitOrder() {
   checkoutForm.items = cartItems.value.map(c => ({
     fnb_item_id: c.item.id,
     qty: c.qty,
-    addons: c.selectedAddons.map(a => ({ addon_id: a.id, name: a.name, price: a.price })),
+    addons: c.selectedAddons.map(a => ({ addon_id: a.id, name: a.name, price: Number(a.price) || 0 })),
   }))
 
   checkoutForm.post(route('fnb-orders.store'), {
@@ -130,8 +133,9 @@ function cancelOrder(order: Order | null) {
   router.delete(route('fnb-orders.destroy', order.id))
 }
 
-function formatCurrency(v: number) {
-  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(v)
+function formatCurrency(v: number | string | null | undefined) {
+  const num = Number(v ?? 0)
+  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number.isFinite(num) ? num : 0)
 }
 function formatDate(d: string) {
   return new Date(d).toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -331,7 +335,7 @@ const catColor = (cat: string) => categoryColors[cat] ?? '#8b5cf6'
                 </button>
               </div>
               <span class="font-bold text-sm" style="color:#a78bfa;">
-                {{ formatCurrency((c.item.price + c.selectedAddons.reduce((s,a)=>s+a.price,0)) * c.qty) }}
+                {{ formatCurrency(cartItemSubtotal(c)) }}
               </span>
             </div>
           </div>
@@ -362,7 +366,7 @@ const catColor = (cat: string) => categoryColors[cat] ?? '#8b5cf6'
         <div class="rounded-xl p-3 space-y-1" style="background:#12121a;">
           <div v-for="c in cartItems" :key="c.item.id" class="flex justify-between text-sm">
             <span style="color:#94a3b8;">{{ c.item.name }} x{{ c.qty }}</span>
-            <span class="text-white">{{ formatCurrency((c.item.price + c.selectedAddons.reduce((s,a)=>s+a.price,0)) * c.qty) }}</span>
+            <span class="text-white">{{ formatCurrency(cartItemSubtotal(c)) }}</span>
           </div>
           <div class="flex justify-between font-bold pt-1" style="border-top:1px solid #2a2a3a;">
             <span class="text-white">Total</span>
